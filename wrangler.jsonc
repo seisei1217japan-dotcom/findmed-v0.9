@@ -1,0 +1,22 @@
+// Cloudflare Workers の設定（無料枠で動く構成）
+// 画面のファイルは public/ から配信し、/api/ の処理は worker/worker.mjs が受け持つ。
+{
+  "name": "findmed-beta",
+  "main": "worker/worker.mjs",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/*"],
+    "not_found_handling": "none"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "DIRECTORY", "class_name": "Directory" },
+      { "name": "ORG", "class_name": "OrgRoom" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Directory", "OrgRoom"] }
+  ]
+}

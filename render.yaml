@@ -1,0 +1,17 @@
+# Render 用の設定（オンラインで常時動かすためのホスト設定）
+# 使い方：Render で「New → Blueprint」を選び、このリポジトリを接続します。
+services:
+  - type: web
+    name: findmed-beta
+    runtime: node
+    plan: free               # 無料枠。一定時間アクセスがないと停止し、データも消える（課金なし）
+    buildCommand: "echo no build step"
+    startCommand: "node server.mjs"
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0       # 外部からの接続を受け付ける
+      - key: FINDMED_TLS
+        value: "1"           # Render は HTTPS 化されるため、Secure 付き Cookie を使う
