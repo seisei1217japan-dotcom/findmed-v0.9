@@ -1,12 +1,10 @@
-// FindMed β — 組織ごとの在庫・貸出・セット・招待コード
+// FindMed β — 組織ごとの在庫・貸出・セット・履歴（保存先に依存しない純粋な計算）
 //
-// 方針
-//  - 組織どうしのデータは混ざらない（組織ごとに別の入れ物を持つ）
-//  - 操作は、コピーの上で全部計算してから、すべて成功したときだけ確定する（途中で止まらない）
+// 方針（従来と同じ）
+//  - 操作は、コピーの上で全部計算してから、全部そろって成功したときだけ確定する（途中で止まらない）
 //  - 操作できるかどうかは、ログイン中の本人の役割から決める（画面からは決めさせない）
-//  - 招待コードは本物の値を残さない（SHA-256 のみ保存）。発行したときに一度だけ画面に出す
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomHex } from './crypto.mjs';
 
 export class OpError extends Error {
   constructor(status, message) {
@@ -22,15 +20,12 @@ export const ROLES = {
   看護師: { canOperate: true, canAdmin: false },
   閲覧のみ: { canOperate: false, canAdmin: false },
 };
-const EPOCH = Date.now().toString(36); // 起動ごとに変わる。再起動をまたいだ古い再送を検出する
 const LOG_LIMIT = 1000;
 const AUDIT_LIMIT = 200;
-const INVITE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0・O・1・I を除いた32文字（256の約数なので偏らない）
+const RESULT_LIMIT = 1000;
 const QTY_TYPES = new Set(['use', 'restock', 'lend', 'return', 'kit']);
 const ADMIN_TYPES = new Set(['additem', 'addkit']);
 
-const orgs = new Map();
-const rnd = (n) => randomBytes(n).toString('hex');
 const inDays = (n) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const txt = (v, max) => {
@@ -38,75 +33,28 @@ const txt = (v, max) => {
   return s.length >= 1 && s.length <= max ? s : null;
 };
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
-const digest = (s) => createHash('sha256').update(s).digest('hex');
 
-// ---- 組織 ----
-export function createOrg(name) {
-  const org = {
-    id: 'org-' + rnd(8), name, epoch: EPOCH, seq: 0, auditSeq: 0,
-    items: new Map(), loans: new Map(), kits: new Map(), invites: new Map(),
-    audit: [], eventLog: [], results: new Map(),
+// ---- 組織の入れ物（保存と読み直し） ----
+export function newOrg(id, name) {
+  return {
+    id, name, epoch: Date.now().toString(36), seq: 0, auditSeq: 0,
+    items: new Map(), loans: new Map(), kits: new Map(), audit: [], eventLog: [], results: new Map(),
   };
-  orgs.set(org.id, org);
-  return org;
-}
-export const getOrg = (id) => orgs.get(id) ?? null;
-export const dropOrg = (id) => { orgs.delete(id); };
-
-// ---- 招待コード ----
-export const normCode = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-function makeCode() {
-  let raw = '';
-  for (const b of randomBytes(16)) raw += INVITE_CHARS[b % 32];
-  return raw.replace(/(.{4})(?=.)/g, '$1-'); // XXXX-XXXX-XXXX-XXXX
 }
 
-const publicInvite = (i) => ({
-  id: i.id, role: i.role, createdAt: i.createdAt, expiresAt: i.expiresAt,
-  maxUses: i.maxUses, uses: i.uses, revoked: i.revoked, by: i.by,
-});
-
-export function issueInvite(org, { role, days, uses, by }) {
-  if (!Object.hasOwn(ROLES, role)) throw new OpError(400, '役割が不正です');
-  if (!intIn(days, 1, 30)) throw new OpError(400, '有効期限は1〜30日で指定してください');
-  if (!intIn(uses, 1, 50)) throw new OpError(400, '使える人数は1〜50人で指定してください');
-  const code = makeCode();
-  const inv = {
-    id: 'inv-' + rnd(6), digest: digest(normCode(code)), role,
-    createdAt: Date.now(), expiresAt: Date.now() + days * DAY,
-    maxUses: uses, uses: 0, revoked: false, by,
+export function dumpOrg(o) {
+  return {
+    id: o.id, name: o.name, epoch: o.epoch, seq: o.seq, auditSeq: o.auditSeq,
+    items: [...o.items], loans: [...o.loans], kits: [...o.kits],
+    audit: o.audit, eventLog: o.eventLog, results: [...o.results],
   };
-  org.invites.set(inv.id, inv);
-  return { code, invite: publicInvite(inv) };
 }
 
-export const listInvites = (org) =>
-  [...org.invites.values()].map(publicInvite).sort((a, b) => b.createdAt - a.createdAt);
-
-export function revokeInvite(org, id) {
-  const inv = org.invites.get(id);
-  if (!inv) throw new OpError(404, '招待が見つかりません');
-  inv.revoked = true;
-}
-
-// 招待コードを「使う権利」として先に数える（同時に使われても、人数を超えないように）
-export function reserveInvite(code) {
-  const d = digest(normCode(code));
-  for (const org of orgs.values()) {
-    for (const inv of org.invites.values()) {
-      if (inv.digest !== d) continue;
-      if (inv.revoked || Date.now() > inv.expiresAt || inv.uses >= inv.maxUses) return null;
-      inv.uses += 1;
-      return { org, inv };
-    }
-  }
-  return null;
-}
-
-// 参加できなかったときは、数えた分を戻す
-export function releaseInvite(inv) {
-  inv.uses = Math.max(0, inv.uses - 1);
+export function restoreOrg(d) {
+  return {
+    ...d,
+    items: new Map(d.items), loans: new Map(d.loans), kits: new Map(d.kits), results: new Map(d.results),
+  };
 }
 
 // ---- 操作の計算（コピーの上で行い、全部そろって成功したものだけ確定する） ----
@@ -145,7 +93,7 @@ function plan(org, body, who) {
       take(it, qty);
       it.lent += qty;
       const borrower = body.borrower.trim();
-      const id = 'ln-' + rnd(6);
+      const id = 'ln-' + randomHex(6);
       loanTouched.set(id, {
         id, itemId: body.itemId, borrower, qty, outstanding: qty, lentAt: inDays(0), dueDate: inDays(7),
       });
@@ -176,7 +124,7 @@ function plan(org, body, who) {
       if (!isDate(body.expiry)) throw new OpError(400, '使用期限は日付（年-月-日）で入力してください');
       if (!intIn(body.stock, 0, 99999) || !intIn(body.minStock, 0, 99999))
         throw new OpError(400, '在庫と最低在庫は0以上の整数で入力してください');
-      const id = 'it-' + rnd(6);
+      const id = 'it-' + randomHex(6);
       touched.set(id, {
         id, name, ward, location, lot, expiry: body.expiry, stock: body.stock, minStock: body.minStock, lent: 0,
       });
@@ -194,7 +142,7 @@ function plan(org, body, who) {
         seen.add(ln.itemId);
         return { itemId: ln.itemId, n: ln.n };
       });
-      const id = 'kit-' + rnd(6);
+      const id = 'kit-' + randomHex(6);
       kitTouched.set(id, { id, name, lines });
       return done(`${who.name} が セット「${name}」を追加`);
     }
@@ -242,6 +190,12 @@ export function apply(org, body, who) {
     && body.borrower.trim().length <= 40))
     throw new OpError(400, '借りる人の名前を入力してください');
   return commit(org, plan(org, body, who));
+}
+
+// 同じ操作IDの結果を残す（再送しても二重に確定しない）
+export function rememberResult(org, key, out) {
+  org.results.set(key, out);
+  while (org.results.size > RESULT_LIMIT) org.results.delete(org.results.keys().next().value);
 }
 
 // ---- 画面に渡す形（閲覧のみの人には、貸出の相手と履歴を渡さない） ----
