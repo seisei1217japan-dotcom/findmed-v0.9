@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>FindMed β</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<section id="login" class="login" hidden>
+  <h1>FindMed β</h1>
+  <div class="seg" role="tablist" aria-label="入り方">
+    <button type="button" data-mode="login" class="on">ログイン</button>
+    <button type="button" data-mode="join">招待コードで参加</button>
+    <button type="button" data-mode="org">組織をつくる</button>
+  </div>
+
+  <form id="loginForm" autocomplete="on">
+    <label>ユーザー名
+      <input type="text" name="username" autocomplete="username" required maxlength="64" autocapitalize="off" spellcheck="false">
+    </label>
+    <label>パスワード
+      <input type="password" name="password" autocomplete="current-password" required maxlength="256">
+    </label>
+    <button type="submit" class="primary">ログイン</button>
+  </form>
+
+  <form id="joinForm" autocomplete="off" hidden>
+    <label>招待コード（管理者から受け取った4文字×4つ）
+      <input type="text" name="code" required maxlength="40" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
+    </label>
+    <label>あなたの名前（表示される名前）
+      <input type="text" name="name" required maxlength="20">
+    </label>
+    <label>ユーザー名（英小文字・数字。ログインに使います）
+      <input type="text" name="username" required maxlength="32" autocapitalize="off" spellcheck="false" autocomplete="username">
+    </label>
+    <label>パスワード（12文字以上・ユーザー名を含めない）
+      <input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password">
+    </label>
+    <button type="submit" class="primary">組織に参加する</button>
+  </form>
+
+  <form id="orgForm" autocomplete="off" hidden>
+    <label>組織の名前（施設・会社の名前）
+      <input type="text" name="orgName" required maxlength="40">
+    </label>
+    <label>あなたの名前（管理者として表示される名前）
+      <input type="text" name="name" required maxlength="20">
+    </label>
+    <label>ユーザー名（英小文字・数字。ログインに使います）
+      <input type="text" name="username" required maxlength="32" autocapitalize="off" spellcheck="false" autocomplete="username">
+    </label>
+    <label>パスワード（12文字以上・ユーザー名を含めない）
+      <input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password">
+    </label>
+    <button type="submit" class="primary">組織をつくる</button>
+  </form>
+
+  <p id="loginNotice" class="notice" role="alert"></p>
+  <p class="sub">組織の入り口は、2つだけです。最初の人は「組織をつくる」、ほかの人は管理者が出した招待コードで「参加」します。操作がないまま15分たつと、自動的にログアウトします。</p>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <div class="bar">
+      <h1>FindMed β</h1>
+      <span id="status" class="status">接続中…</span>
+    </div>
+    <div class="bar">
+      <div class="tools">
+        <span id="whoami" class="sub"></span>
+        <label><input type="checkbox" id="big"> 大きく表示</label>
+        <button id="logout" type="button">ログアウト</button>
+      </div>
+    </div>
+    <nav id="tabs"></nav>
+  </header>
+  <main id="main"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/app.js" defer></script>
+</body>
+</html>
